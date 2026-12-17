@@ -8,6 +8,8 @@ import { F, G2, Inp, SecTitle, Sel, TA } from "../../shared/ui";
 import { CampoHistoricoEdicao, CampoHistoricoLeitura } from "../../shared/CampoHistorico";
 import { acrescentarAoCampo, campoVazio, resumoAcrescimo } from "../../shared/campoHistoricoLogic";
 import { Table } from "../../shared/Table";
+import { CampoMaterial } from "../../shared/CampoMaterial";
+import { materialComReferencia } from "../../shared/materialBuscaLogic";
 import { AnexosUpload } from "../rnc/RncTabs";
 import { exportDesvioPDF } from "../pdf/pdfExports";
 import { DesviosIndicadores } from "./DesviosIndicadores";
@@ -189,7 +191,7 @@ function DesviosLista({ user, toast_, setTab, desvios, doSaveDesvio, doDeleteDes
     setEditData({
       dataOcorrencia: d.dataOcorrencia || "", setor: d.setor || "", setorOutro: d.setorOutro || "",
       tipo: d.tipo || "", tipoOutro: d.tipoOutro || "",
-      produto: d.produto || "", acaoImediata: d.acaoImediata || "Não",
+      produto: d.produto || "", produtoReferencia: d.produtoReferencia || "", acaoImediata: d.acaoImediata || "Não",
     });
     setAddDesc(""); setAddAcao("");
     setEditando(true);
@@ -202,7 +204,7 @@ function DesviosLista({ user, toast_, setTab, desvios, doSaveDesvio, doDeleteDes
     if (editData.tipo === "Outros" && !editData.tipoOutro.trim()) { alert("Especifique o tipo do desvio (Outros)."); return; }
     if (editData.acaoImediata === "Sim" && campoVazio(d.acaoDesc) && campoVazio(addAcao)) { alert("Descreva a ação imediata adotada."); return; }
 
-    const campos = { dataOcorrencia: "Data da ocorrência", setor: "Setor", setorOutro: "Setor (Outros)", tipo: "Tipo", tipoOutro: "Tipo (Outros)", produto: "Produto / Lote", acaoImediata: "Houve ação imediata" };
+    const campos = { dataOcorrencia: "Data da ocorrência", setor: "Setor", setorOutro: "Setor (Outros)", tipo: "Tipo", tipoOutro: "Tipo (Outros)", produto: "Produto / Lote", produtoReferencia: "Código interno", acaoImediata: "Houve ação imediata" };
     const alterados = Object.entries(campos)
       .filter(([k]) => (d[k] || "") !== (editData[k] || ""))
       .map(([k, label]) => `${label}: "${d[k] || "—"}" → "${editData[k] || "—"}"`);
@@ -243,7 +245,7 @@ function DesviosLista({ user, toast_, setTab, desvios, doSaveDesvio, doDeleteDes
       if (!busca.trim()) return true;
       const q = busca.toLowerCase();
       // tipoOutro entra porque os Indicadores mandam tipo fora do catálogo como busca.
-      return [d.num, d.desc, d.setor, d.setorOutro, d.tipo, d.tipoOutro, d.produto, d.registradoPor].some(x => (x || "").toLowerCase().includes(q));
+      return [d.num, d.desc, d.setor, d.setorOutro, d.tipo, d.tipoOutro, d.produto, d.produtoReferencia, d.registradoPor].some(x => (x || "").toLowerCase().includes(q));
     });
 
   const colunasDesvio = [
@@ -301,6 +303,7 @@ function DesviosLista({ user, toast_, setTab, desvios, doSaveDesvio, doDeleteDes
     // permanece "Registrado".
     setRncPrefill({
       produto: d.produto || "",
+      produtoReferencia: d.produtoReferencia || "",
       lote: d.lote || "",
       detector: d.registradoPor || "",
       setor: d.setor === "Outros" ? (d.setorOutro || "Outros") : (d.setor || ""),
@@ -450,7 +453,7 @@ function DesviosLista({ user, toast_, setTab, desvios, doSaveDesvio, doDeleteDes
                       {editData.tipo === "Outros" && <Inp placeholder="Especifique o tipo..." value={editData.tipoOutro} onChange={e => setEditData(p => ({ ...p, tipoOutro: e.target.value }))} sx={{ marginTop: 8 }} />}
                     </div>
                   } />
-                  <F lbl="Produto / Lote" ch={<Inp placeholder="Ex: Calcivitam D3 — Lote 2025-001" value={editData.produto} onChange={e => setEditData(p => ({ ...p, produto: e.target.value }))} />} />
+                  <F lbl="Produto / Lote" ch={<CampoMaterial placeholder="Ex: Calcivitam D3 — Lote 2025-001" value={editData.produto} onChange={v => setEditData(p => ({ ...p, produto: v }))} referencia={editData.produtoReferencia} onReferencia={v => setEditData(p => ({ ...p, produtoReferencia: v }))} />} />
                   <F lbl="Descrição do desvio *" tip="O texto já registrado é evidência e não se altera. Para corrigir ou complementar, escreva o acréscimo — ele entra no fim, com seu login, data e hora." ch={
                     <CampoHistoricoEdicao valorSalvo={sel.desc} adicao={addDesc} setAdicao={setAddDesc} rows={4} placeholder="Ex.: na verdade a parada foi na encapsuladora 03, não na 02." />
                   } />
@@ -477,7 +480,7 @@ function DesviosLista({ user, toast_, setTab, desvios, doSaveDesvio, doDeleteDes
               <Campo T={T} l="Setor" v={sel.setor === "Outros" ? `Outros — ${sel.setorOutro || ""}` : sel.setor} />
               <Campo T={T} l="Tipo" v={sel.tipo === "Outros" ? `Outros — ${sel.tipoOutro || ""}` : sel.tipo} />
               <CampoBloco T={T} l="Descrição do desvio" v={sel.desc} />
-              {sel.produto && <Campo T={T} l="Produto / Lote" v={sel.produto} />}
+              {sel.produto && <Campo T={T} l="Produto / Lote" v={materialComReferencia(sel.produto, sel.produtoReferencia)} />}
               <Campo T={T} l="Houve ação imediata?" v={sel.acaoImediata || "—"} />
               {sel.acaoImediata === "Sim" && <CampoBloco T={T} l="Ação imediata adotada" v={sel.acaoDesc} />}
               {/* Justificativa do encerramento sobe para o corpo: é decisão da triagem,
@@ -776,7 +779,7 @@ function NovoDesvioForm({ user, toast_, setTab, doSaveDesvio, tiposDesvio = TIPO
   const s = useS(); const T = useTheme();
   const [f, setF] = useState({
     dataOcorrencia: tod(), setor: "", setorOutro: "", tipo: tiposDesvio[0] || "Outros", tipoOutro: "",
-    desc: "", produto: "", acaoImediata: "Não", acaoDesc: "",
+    desc: "", produto: "", produtoReferencia: "", acaoImediata: "Não", acaoDesc: "",
   });
   const [anexos, setAnexos] = useState([]);
   const [salvando, setSalvando] = useState(false);
@@ -837,7 +840,7 @@ function NovoDesvioForm({ user, toast_, setTab, doSaveDesvio, tiposDesvio = TIPO
           </div>
         } />
         <F lbl="Descrição do desvio *" tip="O que foi observado fora do padrão: o quê, onde, evidência." ch={<TA rows={4} placeholder="Descreva o desvio observado..." value={f.desc} onChange={e => set("desc", e.target.value)} />} />
-        <F lbl="Produto / Lote" tip="Produto e lote envolvidos, se aplicável (nem todo desvio tem lote)." ch={<Inp placeholder="Ex: Calcivitam D3 — Lote 2025-001" value={f.produto} onChange={e => set("produto", e.target.value)} />} />
+        <F lbl="Produto / Lote" tip="Produto e lote envolvidos, se aplicável (nem todo desvio tem lote). Digite parte do nome ou o código: os materiais cadastrados aparecem na lista e, ao escolher um, o código interno é preenchido." ch={<CampoMaterial placeholder="Ex: Calcivitam D3 — Lote 2025-001" value={f.produto} onChange={v => set("produto", v)} referencia={f.produtoReferencia} onReferencia={v => set("produtoReferencia", v)} />} />
         <G2 ch={<>
           <F lbl="Houve ação imediata?" tip="Se uma ação no momento já conteve/sanou o desvio." ch={<Sel value={f.acaoImediata} onChange={e => set("acaoImediata", e.target.value)}><option>Não</option><option>Sim</option></Sel>} />
           {f.acaoImediata === "Sim" && <F lbl="Descrição da ação imediata *" ch={<Inp placeholder="O que foi feito na hora..." value={f.acaoDesc} onChange={e => set("acaoDesc", e.target.value)} />} />}

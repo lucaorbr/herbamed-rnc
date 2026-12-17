@@ -16,6 +16,9 @@ import { openPDFWindow, buildPDFShell } from "../pdf/pdfExports";
 import { BuscaFornecedor } from "./BuscaFornecedor";
 import { sugestoesDoMaterial } from "./fornecedorBuscaLogic";
 import { conformidadeDaTecla, proximaParada, resumoResultados } from "./lancamentoLogic";
+import { obsDosEnsaiosHTML, obsGeraisHTML } from "./analisePdfLogic";
+import { ObsEnsaio } from "./ObsEnsaio";
+import { referenciaDoMaterial } from "../../shared/materialBuscaLogic";
 import { fbErr } from "../../shared/erroGravacao";
 
 // ── Relatório de Análise (RA) em PDF — fonte única usada tanto pelo recebimento
@@ -511,7 +514,7 @@ export function CQTab({ user, users = [], toast_, fornecedores, doSaveRNC, setTa
                           {c===true?<span style={{ color:"#2ab84a", fontWeight:700, fontSize:11 }}>✓ Conf.</span>:c===false?<span style={{ color:"#ff4f6a", fontWeight:700, fontSize:11 }}>✗ N.C.</span>:<span style={{ color:T.text3, fontSize:11 }}>—</span>}
                         </td>
                         <td style={{ padding:"8px 8px" }}>
-                          <Inp placeholder="obs..." value={e.obs||""} onChange={ev=>updEnsaio(e.id,"obs",ev.target.value)} sx={{ padding:"4px 6px", fontSize:11, width:100 }}/>
+                          <ObsEnsaio value={e.obs} onChange={ev=>updEnsaio(e.id,"obs",ev.target.value)} />
                         </td>
                       </tr>
                     );
@@ -846,6 +849,7 @@ export function CQMateriaisTab({ user, toast_, fornecedores, perm, auditLog }) {
     .filter(m => matchesMaterialSearch(m, buscaMatLista));
   const colunasMateriais = [
     { key: "nome", label: "Material", render: m => <span style={{ fontWeight: 600, color: T.text }}>{m.nome}</span> },
+    { key: "codigoInterno", label: "Código interno", accessor: m => referenciaDoMaterial(m) || "—" },
     { key: "tipo", label: "Tipo" },
     { key: "fornecedorPadrao", label: "Fornecedor padrão", accessor: m => m.fornecedorPadrao || "—" },
     { key: "ensaios", label: "Ensaios", accessor: m => m.ensaios?.length || 0, render: m => <span style={{ color: T.accent, fontWeight: 700 }}>{m.ensaios?.length || 0}</span> },
@@ -1372,7 +1376,9 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
 
   const selecionarMaterial = (mat) => {
     setMatSel(mat);
-    setResultados((mat.ensaios||[]).map(e=>({ tipo:"numero", casas:2, multiplos:false, ...e, resultado:"", conforme:null, obs:"" })));
+    // Ensaio sem id (material importado/gravado fora do editor) ganha um: sem ele, editar
+    // uma linha alteraria todas as outras sem id ao mesmo tempo.
+    setResultados((mat.ensaios||[]).map((e,i)=>({ tipo:"numero", casas:2, multiplos:false, ...e, id: e.id != null ? e.id : `ensaio-${i}`, resultado:"", conforme:null, obs:"" })));
     if(mat.fornecedorPadrao && mat.fornecedorPadrao!=="Vários") setF("fornecedor", mat.fornecedorPadrao);
   };
 
@@ -1465,6 +1471,8 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
       ...baseAnalise,
       id: isEditando ? selAnalise.id : Date.now(), num,
       materialId: matSel.id, materialNome: matSel.nome, materialTipo: matSel.tipo,
+      // Código interno (referência do Areco) gravado no registro; ao editar, mantém o gravado.
+      materialReferencia: (isEditando && selAnalise.materialReferencia) || referenciaDoMaterial(materiais.find(m => String(m.id) === String(matSel.id)) || matSel),
       ...form,
       qtdRecebida: fmtQtd(form.qtdRecebidaValor, form.qtdRecebidaUnidade),
       resultados, coa,
@@ -1482,7 +1490,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
       if(duplicata) {
         alert(`Já existe uma RNC para esta análise (${duplicata.num})`);
       } else {
-        setRncPrefill({ origemAnalise: num, produto: matSel?.nome || "", fornecedor: form.fornecedor, lote: form.lote, detector: user.name, tipo: "Matéria-prima" });
+        setRncPrefill({ origemAnalise: num, produto: matSel?.nome || "", produtoReferencia: analise.materialReferencia || "", fornecedor: form.fornecedor, lote: form.lote, detector: user.name, tipo: "Matéria-prima" });
         setTab("nova");
       }
     }
@@ -1554,11 +1562,15 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
     }
   };
 
+  // Código interno da análise: o gravado; nas análises anteriores a este campo, o do material.
+  const referenciaDaAnalise = (a) => a?.materialReferencia || referenciaDoMaterial(materiais.find(m => a?.materialId != null && String(m.id) === String(a.materialId)));
+
   const exportRA = (a) => abrirRA_PDF({
     num: a.num,
     dataAnalise: a.dataAnalise,
     identFields: [
       { label: "Material", value: a.materialNome },
+      { label: "Código interno", value: referenciaDaAnalise(a) },
       { label: "Tipo", value: a.materialTipo },
       { label: "Fornecedor", value: a.fornecedor },
       { label: "Lote", value: a.lote },
@@ -1570,7 +1582,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
     ],
     tableHead: `<tr><th>Ensaio</th><th>Especificação</th><th>Resultado</th><th>Unidade</th><th>Referência</th><th>Situação</th></tr>`,
     tableRows: (a.resultados || []).map(r => `<tr><td><strong>${r.nome}</strong></td><td>${r.espec || "—"}</td><td>${r.resultado || "—"}</td><td>${r.unidade || "—"}</td><td>${r.ref || "—"}</td><td>${r.conforme === true ? '<span class="ra-conf">✓ Conforme</span>' : r.conforme === false ? '<span class="ra-nconf">✗ N.C.</span>' : '<span class="ra-pend">—</span>'}</td></tr>`).join(""),
-    extraSecoes: a.obs ? `<div class="section"><div class="stitle">Observações</div><p style="font-size:12px;color:#333;">${a.obs}</p></div>` : "",
+    extraSecoes: obsDosEnsaiosHTML(a.resultados) + obsGeraisHTML(a.obs),
     conclusao: a.conclusao,
     coa: a.coa,
     selo: {
@@ -1584,13 +1596,14 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
   });
 
   const analiseFiltradas = analises.filter(a=>{
-    const textoOk = !filtroTexto || (a.materialNome||"").toLowerCase().includes(filtroTexto.toLowerCase()) || (a.num||"").toLowerCase().includes(filtroTexto.toLowerCase()) || (a.lote||"").toLowerCase().includes(filtroTexto.toLowerCase());
+    const textoOk = !filtroTexto || (a.materialNome||"").toLowerCase().includes(filtroTexto.toLowerCase()) || referenciaDaAnalise(a).toLowerCase().includes(filtroTexto.toLowerCase()) || (a.num||"").toLowerCase().includes(filtroTexto.toLowerCase()) || (a.lote||"").toLowerCase().includes(filtroTexto.toLowerCase());
     const concOk = filtroConc==="Todos" || a.conclusao===filtroConc;
     return textoOk && concOk;
   });
   const colunasAnalises = [
     { key: "num", label: "Nº RA", render: a => <span style={{ fontWeight: 700, color: T.accent }}>{a.num}</span> },
     { key: "materialNome", label: "Material" },
+    { key: "materialReferencia", label: "Cód. interno", accessor: a => referenciaDaAnalise(a) || "—" },
     { key: "fornecedor", label: "Fornecedor", accessor: a => a.fornecedor || "—" },
     { key: "lote", label: "Lote", accessor: a => a.lote || "—" },
     { key: "dataAnalise", label: "Data", render: a => fmt(a.dataAnalise) },
@@ -1626,7 +1639,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
           <div style={{ flex:1, minWidth:0 }}>
             <div style={{ fontSize:10, fontWeight:700, color:T.text3, textTransform:"uppercase", letterSpacing:".05em" }}>Material</div>
             <div style={{ fontSize:14, fontWeight:700, color:T.accent, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{matSel.nome}</div>
-            <div style={{ fontSize:11, color:T.text2 }}>{[matSel.tipo, `${matSel.ensaios?.length||0} ensaios`].filter(Boolean).join(" · ")}</div>
+            <div style={{ fontSize:11, color:T.text2 }}>{[referenciaDaAnalise({ materialId: matSel.id, materialReferencia: selAnalise?.materialReferencia }) && `cód. ${referenciaDaAnalise({ materialId: matSel.id, materialReferencia: selAnalise?.materialReferencia })}`, matSel.tipo, `${matSel.ensaios?.length||0} ensaios`].filter(Boolean).join(" · ")}</div>
           </div>
           <button style={s.btn} onClick={trocarMaterial}>↺ Trocar material</button>
         </div>
@@ -1669,7 +1682,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
                   <div key={m.id} onClick={()=>{ selecionarMaterial(m); topoFormRef.current?.scrollIntoView({ block:"start" }); }} style={{ padding:"12px", background: matSel?.id===m.id?T.accentDim:T.surf, border:`1px solid ${matSel?.id===m.id?T.accent+"55":T.border}`, borderRadius:10, cursor:"pointer", transition:"all .15s" }}>
                     <div style={{ fontSize:13, fontWeight:600, color:matSel?.id===m.id?T.accent:T.text }}>{m.nome}</div>
                     <div style={{ fontSize:11, color:T.text2, marginTop:2 }}>{m.tipo}</div>
-                    <div style={{ fontSize:10, color:T.text3, marginTop:2 }}>{m.ensaios?.length||0} ensaios</div>
+                    <div style={{ fontSize:10, color:T.text3, marginTop:2 }}>{[referenciaDoMaterial(m) && `cód. ${referenciaDoMaterial(m)}`, `${m.ensaios?.length||0} ensaios`].filter(Boolean).join(" · ")}</div>
                   </div>
                 ))}
                 {matFiltrados.length===0 && <div style={{ gridColumn:"1/-1", textAlign:"center", color:T.text3, fontSize:13, padding:"1rem" }}>{termo ? `Nenhum material encontrado para "${buscaMat}".` : "Nenhum material nesta categoria."}</div>}
@@ -1803,7 +1816,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
                       </div>
                     </td>
                     <td style={{ padding:"8px 8px" }}>
-                      <Inp placeholder="obs..." value={r.obs||""} onChange={e=>updRes(r.id,"obs",e.target.value)} sx={{ fontSize:11, padding:"4px 6px", width:90 }}/>
+                      <ObsEnsaio value={r.obs} onChange={e=>updRes(r.id,"obs",e.target.value)} />
                     </td>
                   </tr>
                 ))}
@@ -1838,7 +1851,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
           )}
         </div>
 
-        <F lbl="Observações gerais" ch={<TA rows={2} value={form.obs} onChange={e=>setF("obs",e.target.value)} placeholder="Observações sobre o recebimento ou análise..." />} />
+        <F lbl="Observações gerais" ch={<TA rows={4} sx={{ minHeight:110 }} value={form.obs} onChange={e=>setF("obs",e.target.value)} placeholder="Observações sobre o recebimento ou análise..." />} />
 
         {/* Barra fixa: resumo do lançamento e Salvar sempre à vista, sem rolar até o fim. */}
         {(() => {
@@ -1905,7 +1918,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:"1rem" }}>
               <div>
                 <div style={{ fontSize:20, fontWeight:700 }}>{selAnalise.num} — {selAnalise.materialNome}</div>
-                <div style={{ fontSize:12, color:T.text2, marginTop:2 }}>{selAnalise.fornecedor||"—"} · Lote: {selAnalise.lote||"—"} · {fmt(selAnalise.dataAnalise)} · {selAnalise.resp}</div>
+                <div style={{ fontSize:12, color:T.text2, marginTop:2 }}>{referenciaDaAnalise(selAnalise) ? `Cód. ${referenciaDaAnalise(selAnalise)} · ` : ""}{selAnalise.fornecedor||"—"} · Lote: {selAnalise.lote||"—"} · {fmt(selAnalise.dataAnalise)} · {selAnalise.resp}</div>
               </div>
               <div style={{ display:"flex", gap:8 }}>
                 {podeMexer(selAnalise) && <button style={{ ...s.btn, fontSize:11, color:T.accent, borderColor:T.accent+"33", background:T.accentDim }} onClick={()=>editarAnalise(selAnalise)}>{selAnalise.conclusao==="Pendente"?<><span className="btn-emoji">📝 </span>Lançar Resultados</>:<><span className="btn-emoji">✏️ </span>Editar</>}</button>}
@@ -1938,7 +1951,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
                       <td style={{ padding:"7px 10px" }}>
                         {r.conforme===true?<span style={{ color:"#2ab84a", fontWeight:700 }}>✓ Conf.</span>:r.conforme===false?<span style={{ color:"#ff4f6a", fontWeight:700 }}>✗ N.C.</span>:<span style={{ color:T.text3 }}>—</span>}
                       </td>
-                      <td style={{ padding:"7px 10px", fontSize:11, color:T.text2 }}>{r.obs||"—"}</td>
+                      <td style={{ padding:"7px 10px", fontSize:11, color:T.text2, whiteSpace:"pre-wrap", minWidth:160 }}>{r.obs||"—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1957,7 +1970,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
               </>)}
               <input id="coa-reattach-analise" type="file" accept=".pdf,image/*" style={{ display:"none" }} onChange={async e=>{ const file=e.target.files[0]; if(!file) return; toast_("Enviando COA...","blue"); try { const r=await uploadStoredFile(file); await saveCollection("cq_analises", String(selAnalise.id), {...selAnalise, coa:r}); setSelAnalise({...selAnalise, coa:r}); toast_("COA atualizado!","green"); } catch { toast_("Erro ao enviar COA.","red"); } }} />
             </div>
-            {selAnalise.obs && <div style={{ marginBottom:"1rem", padding:"10px 14px", background:T.surf, borderRadius:8, fontSize:12, color:T.text2 }}><b>Obs:</b> {selAnalise.obs}</div>}
+            {selAnalise.obs && <div style={{ marginBottom:"1rem", padding:"10px 14px", background:T.surf, borderRadius:8, fontSize:12, color:T.text2, whiteSpace:"pre-wrap" }}><b>Obs:</b> {selAnalise.obs}</div>}
             {selAnalise.historicoEdicoes?.length > 0 && (
               <div style={{ marginBottom:"1rem", padding:"10px 14px", background:T.surf, border:`1px solid ${T.border}`, borderRadius:8 }}>
                 <div style={{ fontSize:10, color:T.accent, fontWeight:700, textTransform:"uppercase", marginBottom:6 }}>Histórico de edições</div>

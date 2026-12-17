@@ -157,6 +157,7 @@ export function SupplierRNCPage({ token }) {
         </div>
         {[
           ["Produto/Material", rnc.produto || rnc.item || "—"],
+          ...(rnc.produtoReferencia ? [["Código interno", rnc.produtoReferencia]] : []),
           ["Lote", rnc.lote || "—"],
           ["Fornecedor", rnc.fornecedor || "—"],
           ...(rnc.nf ? [["Nota fiscal", rnc.nf]] : []),

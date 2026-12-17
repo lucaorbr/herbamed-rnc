@@ -157,6 +157,7 @@ export function ArecoRecebimentosTab({ user, toast_, setTab, perm }) {
         materialId: material.id,
         materialNome: material.nome,
         materialTipo: material.tipo,
+        materialReferencia: material.referenciaAreco || "",
         fornecedor: item.fornecedor_nome || item.fornecedor_codigo || "",
         lote: item.lote || "",
         qtdRecebidaValor: quantidade,
