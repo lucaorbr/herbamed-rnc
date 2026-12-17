@@ -32,6 +32,7 @@ import { montarApresentacao } from "../apresentacao/apresentacaoLogic";
 import { gerarApresentacaoPptx } from "../apresentacao/gerarPptx";
 import { userHasPerm } from "../permissions/permissions";
 import { fbErr } from "../../shared/erroGravacao";
+import { CampoMaterial } from "../../shared/CampoMaterial";
 
 // Regra única do fluxo: a RNC sai de "Aberta" -> "Em andamento" automaticamente no
 // primeiro ato de tratamento (encaminhar ao fornecedor, registrar contenção ou iniciar
@@ -398,7 +399,7 @@ const ROTULO_ESTADO_BARRA = { concluida: "concluída", dispensada: "dispensada",
 
 export function NovaTab({ user, toast_, setTab, openEmail, doSaveRNC, doUpdateRNC, doSaveDesvio, fornecedores = [], rncPrefill = null, setRncPrefill }) {
   const s = useS(); const T = useTheme();
-  const [f, setF] = useState({ tipoRnc: "", data: tod(), status: "Aberta", tipo: "Matéria-prima", sev: "Maior", produto: "", fornecedor: "", setor: "", detector: "", desc: "", lote: "", nf: "", ordemCompra: "", qtd: "", ref: "", evidencia: "", contencao: "", respCont: "", dataContencao: "", resp: "", prazoCausa: "", prazoAC: "", prazoEfic: "", origemAnalise: "" });
+  const [f, setF] = useState({ tipoRnc: "", data: tod(), status: "Aberta", tipo: "Matéria-prima", sev: "Maior", produto: "", produtoReferencia: "", fornecedor: "", setor: "", detector: "", desc: "", lote: "", nf: "", ordemCompra: "", qtd: "", ref: "", evidencia: "", contencao: "", respCont: "", dataContencao: "", resp: "", prazoCausa: "", prazoAC: "", prazoEfic: "", origemAnalise: "" });
   const modoPrazo = f.modoPrazo || "definicao";
   const [origemDesvio, setOrigemDesvio] = useState(null);
   const [origemRnc, setOrigemRnc] = useState(null);
@@ -417,6 +418,7 @@ export function NovaTab({ user, toast_, setTab, openEmail, doSaveRNC, doUpdateRN
     if (!rncPrefill) return;
     setF(p => ({ ...p,
       produto: rncPrefill.produto || "",
+      produtoReferencia: rncPrefill.produtoReferencia || "",
       fornecedor: rncPrefill.fornecedor || "",
       lote: rncPrefill.lote || "",
       detector: rncPrefill.detector || "",
@@ -615,7 +617,7 @@ export function NovaTab({ user, toast_, setTab, openEmail, doSaveRNC, doUpdateRN
           <F lbl="Setor" tip="Setor onde a não conformidade foi identificada. Ex: Controle de Qualidade, Produção, Logística." ch={<Inp value={f.setor} onChange={e => set("setor", e.target.value)} />} />
           <F lbl="Detectado por" tip="Nome completo do colaborador que identificou a não conformidade." ch={<Inp value={f.detector} onChange={e => set("detector", e.target.value)} />} />
         </>} />
-        <G2 ch={<><F lbl="Produto / Material" tip="Nome do produto ou matéria-prima envolvida. Ex: Calcivitam D3 Cápsula 60un ou Celulose Microcristalina." ch={<Inp placeholder="Ex: Nome do produto — Lote XXXX" value={f.produto} onChange={e => set("produto", e.target.value)} />} />
+        <G2 ch={<><F lbl="Produto / Material" tip="Nome do produto ou matéria-prima envolvida. Digite parte do nome ou o código: os materiais cadastrados (do Areco) aparecem na lista e, ao escolher um, o código interno é preenchido. Produto que não está na lista pode ser digitado à mão." ch={<CampoMaterial value={f.produto} onChange={v => set("produto", v)} referencia={f.produtoReferencia} onReferencia={v => set("produtoReferencia", v)} />} />
           <F lbl="Fornecedor" tip="Fornecedor relacionado à NC. Preencha se a origem for matéria-prima ou material de embalagem de terceiros." ch={
             <div style={{ position:"relative" }}>
               <div style={{ display:"flex", gap:6 }}>

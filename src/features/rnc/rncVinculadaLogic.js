@@ -40,6 +40,7 @@ export function prefillDaIneficaz(r) {
     tipo: r.tipo || "",
     tipoOutros: r.tipoOutros || "",
     produto: r.produto || "",
+    produtoReferencia: r.produtoReferencia || "",
     fornecedor: r.fornecedor || "",
     lote: r.lote || "",
     nf: r.nf || "",

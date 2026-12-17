@@ -23,6 +23,7 @@ import { EvidenciasRnc, ReunioesInternas } from "./ReunioesInternas";
 import { IshikawaEspinha, SeletorVistaIshikawa, useVistaIshikawa } from "./IshikawaEspinha";
 import { podeAbrirVinculada, prefillDaIneficaz } from "./rncVinculadaLogic";
 import { acoesNaRnc, rncPropria } from "./rncPermissoesLogic";
+import { CampoMaterial } from "../../shared/CampoMaterial";
 
 // Ficha da RNC — página própria com as etapas em abas (onda 2 da ficha única).
 // Substitui o modal da lista: a lógica (edição append-only, disposição com assinatura
@@ -120,7 +121,7 @@ export function RncFicha({ rncId, etapa = "resumo", setEtapa, rncs, user, toast_
 
   const startEdit = (etapaDestino) => {
     setEditData({
-      produto: r.produto || "", fornecedor: r.fornecedor || "",
+      produto: r.produto || "", produtoReferencia: r.produtoReferencia || "", fornecedor: r.fornecedor || "",
       lote: r.lote || "", nf: r.nf || "", ordemCompra: r.ordemCompra || "", qtd: r.qtd || "", ref: r.ref || "", evidencia: r.evidencia || "",
       tipo: r.tipo || "Matéria-prima", sev: r.sev || "Maior", setor: r.setor || "",
       resp: r.resp || "", prazoCausa: r.prazoCausa || "", prazoAC: r.prazoAC || "",
@@ -137,7 +138,7 @@ export function RncFicha({ rncId, etapa = "resumo", setEtapa, rncs, user, toast_
     // ⚠️ `campos` TEM DE COBRIR TUDO QUE O FORMULÁRIO EDITA: com o retorno de "nada
     // mudou" logo abaixo, um campo esquecido aqui descarta a edição em silêncio.
     const alterados = [];
-    const campos = { produto: "Produto", fornecedor: "Fornecedor", lote: "Lote", nf: "Nota Fiscal", ordemCompra: "Ordem de compra", qtd: "Quantidade", ref: "Referência", evidencia: "Evidências", setor: "Setor", sev: "Severidade", tipo: "Tipo", resp: "Responsável", respCont: "Responsável da contenção", prazoCausa: "Prazo da análise de causa", prazoAC: "Prazo AC", prazoEfic: "Prazo Eficácia", prazoRespostaFornecedor: "Prazo de resposta do fornecedor" };
+    const campos = { produto: "Produto", produtoReferencia: "Código interno", fornecedor: "Fornecedor", lote: "Lote", nf: "Nota Fiscal", ordemCompra: "Ordem de compra", qtd: "Quantidade", ref: "Referência", evidencia: "Evidências", setor: "Setor", sev: "Severidade", tipo: "Tipo", resp: "Responsável", respCont: "Responsável da contenção", prazoCausa: "Prazo da análise de causa", prazoAC: "Prazo AC", prazoEfic: "Prazo Eficácia", prazoRespostaFornecedor: "Prazo de resposta do fornecedor" };
     Object.entries(campos).forEach(([k, label]) => {
       if ((r[k] || "") !== (editData[k] || "")) alterados.push(`${label}: "${r[k] || "—"}" → "${editData[k] || "—"}"`);
     });
@@ -183,7 +184,7 @@ export function RncFicha({ rncId, etapa = "resumo", setEtapa, rncs, user, toast_
   const ed = (k, v) => setEditData(p => ({ ...p, [k]: v }));
 
   const dadosBloco = () => {
-    const itens = [["Tipo", r.tipo], ["Setor", r.setor], ["Produto", r.produto], ["Fornecedor", r.fornecedor], ["Lote", r.lote], ["Nota Fiscal", r.nf], ["Ordem de compra", r.ordemCompra], ["Qtd.", r.qtd], ["Referência", r.ref], ["Evidências", r.evidencia]].filter(([, v]) => v);
+    const itens = [["Tipo", r.tipo], ["Setor", r.setor], ["Produto", r.produto], ["Código interno", r.produtoReferencia], ["Fornecedor", r.fornecedor], ["Lote", r.lote], ["Nota Fiscal", r.nf], ["Ordem de compra", r.ordemCompra], ["Qtd.", r.qtd], ["Referência", r.ref], ["Evidências", r.evidencia]].filter(([, v]) => v);
     return (
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 10, marginBottom: 14 }}>
         {itens.map(([k, v]) => (
@@ -421,7 +422,7 @@ export function RncFicha({ rncId, etapa = "resumo", setEtapa, rncs, user, toast_
             <F lbl="Tipo" ch={<Sel value={editData.tipo} onChange={e => ed("tipo", e.target.value)}>{Object.keys(TIPOC).map(x => <option key={x}>{x}</option>)}</Sel>} />
             <F lbl="Severidade" tip="Maior: impacto significativo na qualidade. Menor: desvio leve sem impacto direto ao produto." ch={<Sel value={editData.sev} onChange={e => ed("sev", e.target.value)}>{(SEVERIDADES_RNC.includes(editData.sev) ? SEVERIDADES_RNC : [editData.sev, ...SEVERIDADES_RNC]).map(x => <option key={x}>{x}</option>)}</Sel>} />
             <F lbl="Setor" ch={<Inp value={editData.setor} onChange={e => ed("setor", e.target.value)} />} />
-            <F lbl="Produto / Material" ch={<Inp value={editData.produto} onChange={e => ed("produto", e.target.value)} />} />
+            <F lbl="Produto / Material" ch={<CampoMaterial value={editData.produto} onChange={v => ed("produto", v)} referencia={editData.produtoReferencia} onReferencia={v => ed("produtoReferencia", v)} />} />
             <F lbl="Fornecedor" ch={<Inp value={editData.fornecedor} onChange={e => ed("fornecedor", e.target.value)} />} />
             <F lbl="Nº do lote" ch={<Inp value={editData.lote} onChange={e => ed("lote", e.target.value)} />} />
             <F lbl="Nº da Nota Fiscal" ch={<Inp value={editData.nf} onChange={e => ed("nf", e.target.value)} />} />
@@ -581,7 +582,7 @@ export function RncFicha({ rncId, etapa = "resumo", setEtapa, rncs, user, toast_
         <aside style={{ ...s.card, display: "flex", flexDirection: "column", gap: 12, fontSize: 13 }}>
           <div><div style={rot}>Responsável</div><div>{r.resp || "—"}</div></div>
           {r.setor && <div><div style={rot}>Setor</div><div>{r.setor}</div></div>}
-          {(r.produto || r.lote) && <div><div style={rot}>Produto · lote</div><div>{[r.produto, r.lote].filter(Boolean).join(" · ")}</div></div>}
+          {(r.produto || r.lote) && <div><div style={rot}>Produto · lote</div><div>{[r.produto, r.produtoReferencia && `cód. ${r.produtoReferencia}`, r.lote].filter(Boolean).join(" · ")}</div></div>}
           {r.fornecedor && <div><div style={rot}>Fornecedor</div><div>{r.fornecedor}{r.nf ? ` · NF ${r.nf}` : ""}{r.ordemCompra ? ` · OC ${r.ordemCompra}` : ""}</div></div>}
           {externa ? prazoLinha("Prazo de resposta do fornecedor", r.prazoRespostaFornecedor, !etapas.find(e => e.id === "resposta" && e.estado === "concluida")) : <>
             {prazoLinha("Prazo análise de causa", r.prazoCausa, porquesPreenchidos(r) < 3)}

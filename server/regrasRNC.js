@@ -38,7 +38,7 @@ const PERMS_ALTERAR_RNC = ["criarRNC", "editarRNCpropria", "editarRNCtodas", "an
 
 // Campos do formulário de registro / "Editar registro" da ficha.
 const CAMPOS_REGISTRO = new Set([
-  "num", "data", "tipoRnc", "tipo", "sev", "produto", "fornecedor", "setor", "detector",
+  "num", "data", "tipoRnc", "tipo", "sev", "produto", "produtoReferencia", "fornecedor", "setor", "detector",
   "desc", "lote", "nf", "ordemCompra", "qtd", "ref", "evidencia", "anexos",
   "contencao", "respCont", "dataContencao", "resp", "prazoCausa", "prazoEfic",
   "prazoRespostaFornecedor", "origemAnalise", "origemDesvio", "origemDesvioNum",

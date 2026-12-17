@@ -155,6 +155,7 @@ export function buildEmail(rnc, evento, { origem = "", hoje = hojeIso() } = {}) 
       `Tipo: ${r.tipo || "—"}`,
       `Data de abertura: ${fmt(r.data)}`,
       `Produto/Material: ${r.produto || "—"}`,
+      r.produtoReferencia ? `Código interno do material: ${r.produtoReferencia}` : null,
       r.lote ? `Lote: ${r.lote}` : null,
       r.qtd ? `Quantidade afetada: ${r.qtd}` : null,
       r.fornecedor ? `Fornecedor: ${r.fornecedor}` : null,

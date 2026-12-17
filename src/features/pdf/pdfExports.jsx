@@ -314,7 +314,7 @@ ${CSS_ANEXO_FOTO}
     ${rnc.origemRncNum?`<div class="field" style="margin-top:8px;"><div class="field-label">Reincidência</div><div class="field-value">Aberta a partir da RNC ${rnc.origemRncNum}, encerrada como Ineficaz</div></div>`:""}
     ${rnc.rncSucessora?.num?`<div class="field" style="margin-top:8px;"><div class="field-label">Tratamento seguiu em</div><div class="field-value">RNC ${rnc.rncSucessora.num} (aberta em ${fmt(rnc.rncSucessora.em)} por ${rnc.rncSucessora.por})</div></div>`:""}
     <div class="grid3" style="margin-top:8px;">
-      <div class="field"><div class="field-label">Produto / Material</div><div class="field-value">${rnc.produto||"—"}</div></div>
+      <div class="field"><div class="field-label">Produto / Material</div><div class="field-value">${escHtml(rnc.produto||"—")}${rnc.produtoReferencia?`<br/><span style="font-size:10px;color:#555;">Código interno: ${escHtml(rnc.produtoReferencia)}</span>`:""}</div></div>
       <div class="field"><div class="field-label">Fornecedor</div><div class="field-value">${rnc.fornecedor||"—"}</div></div>
       <div class="field"><div class="field-label">Nº do Lote</div><div class="field-value">${rnc.lote||"—"}</div></div>
     </div>
@@ -899,6 +899,7 @@ ${CSS_ANEXO_FOTO}
       ${campo("Setor", comOutro(d.setor, d.setorOutro))}
       ${campo("Tipo", comOutro(d.tipo, d.tipoOutro))}
       ${campo("Produto / Lote", d.produto)}
+      ${d.produtoReferencia ? campo("Código interno", d.produtoReferencia) : ""}
     </div>
   </div>
 

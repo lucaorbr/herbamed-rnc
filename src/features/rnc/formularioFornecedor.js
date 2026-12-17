@@ -181,6 +181,7 @@ export async function exportFormularioFornecedor(rnc) {
   campo("Nº da RNC", { fixo: true, valor: rnc?.num || "" });
   campo("Data de abertura", { fixo: true, valor: fmt(rnc?.data) || "" });
   campo("Produto / Material", { fixo: true, valor: rnc?.produto || "" });
+  if (rnc?.produtoReferencia) campo("Código interno", { fixo: true, valor: rnc.produtoReferencia });
   campo("Lote", { fixo: true, valor: rnc?.lote || "" });
   campo("Fornecedor", { fixo: true, valor: rnc?.fornecedor || "" });
   if (rnc?.nf) campo("Nota fiscal", { fixo: true, valor: rnc.nf });
