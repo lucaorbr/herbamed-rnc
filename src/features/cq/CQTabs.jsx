@@ -15,8 +15,9 @@ import { dataIso, filtrarPorPeriodo, mesesDoPeriodo, resolverPeriodo } from "../
 import { openPDFWindow, buildPDFShell } from "../pdf/pdfExports";
 import { BuscaFornecedor } from "./BuscaFornecedor";
 import { sugestoesDoMaterial } from "./fornecedorBuscaLogic";
+import { fabricanteParaGravar, erroFabricante, fabricanteSugerido } from "./fabricanteLogic";
 import { conformidadeDaTecla, proximaParada, resumoResultados } from "./lancamentoLogic";
-import { obsDosEnsaiosHTML, obsGeraisHTML } from "./analisePdfLogic";
+import { obsDosEnsaiosHTML, obsGeraisHTML, escHtml } from "./analisePdfLogic";
 import { ObsEnsaio } from "./ObsEnsaio";
 import { referenciaDoMaterial } from "../../shared/materialBuscaLogic";
 import { fbErr } from "../../shared/erroGravacao";
@@ -1355,7 +1356,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
 
   // Form
   const [matSel, setMatSel] = useState(null);
-  const [form, setForm] = useState({ fornecedor:"", lote:"", qtdRecebidaValor:"", qtdRecebidaUnidade:"kg", qtdRecebida:"", nf:"", dataRecebimento:tod(), dataAnalise:tod(), resp:user.name, obs:"" });
+  const [form, setForm] = useState({ fornecedor:"", lote:"", qtdRecebidaValor:"", qtdRecebidaUnidade:"kg", qtdRecebida:"", nf:"", dataRecebimento:tod(), dataAnalise:tod(), resp:user.name, obs:"", temFabricante:false, fabricante:"" });
   const [filtroTipo, setFiltroTipo] = useState("Todos");
   const [buscaMat, setBuscaMat] = useState("");
   const [filtroTexto, setFiltroTexto] = useState("");
@@ -1379,7 +1380,14 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
     // Ensaio sem id (material importado/gravado fora do editor) ganha um: sem ele, editar
     // uma linha alteraria todas as outras sem id ao mesmo tempo.
     setResultados((mat.ensaios||[]).map((e,i)=>({ tipo:"numero", casas:2, multiplos:false, ...e, id: e.id != null ? e.id : `ensaio-${i}`, resultado:"", conforme:null, obs:"" })));
-    if(mat.fornecedorPadrao && mat.fornecedorPadrao!=="Vários") setF("fornecedor", mat.fornecedorPadrao);
+    if(mat.fornecedorPadrao && mat.fornecedorPadrao!=="Vários") escolherFornecedor(mat.fornecedorPadrao, mat.id);
+  };
+
+  // Fornecedor escolhido: se o mesmo material já veio desse fornecedor com outro fabricante,
+  // pré-preenche o fabricante (distribuidor costuma revender o mesmo). Não apaga o que já foi digitado.
+  const escolherFornecedor = (v, materialId = matSel?.id) => {
+    const sug = fabricanteSugerido(analises, materialId, v);
+    setForm(p => ({ ...p, fornecedor: v, ...(sug && !String(p.fabricante||"").trim() ? { temFabricante: true, fabricante: sug } : {}) }));
   };
 
   const updRes = (id,k,v) => setResultados(p=>p.map(r=>r.id===id?{...r,[k]:v}:r));
@@ -1455,6 +1463,8 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
   const salvar = async () => {
     try {
     if(!matSel) { alert("Selecione o material."); return; }
+    const errFab = erroFabricante(form);
+    if(errFab) { toast_(errFab, "red"); document.getElementById("cq-fabricante")?.focus(); return; }
     const ncs = getNCs();
     if(ncs.length > 0) {
       const confirma = window.confirm(
@@ -1474,6 +1484,8 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
       // Código interno (referência do Areco) gravado no registro; ao editar, mantém o gravado.
       materialReferencia: (isEditando && selAnalise.materialReferencia) || referenciaDoMaterial(materiais.find(m => String(m.id) === String(matSel.id)) || matSel),
       ...form,
+      // Fabricante só quando o fornecedor não é o fabricante; a marca da tela não é gravada.
+      fabricante: fabricanteParaGravar(form), temFabricante: undefined,
       qtdRecebida: fmtQtd(form.qtdRecebidaValor, form.qtdRecebidaUnidade),
       resultados, coa,
       conclusao: reprovado ? "Reprovado" : resultados.some(r=>r.conforme===null&&r.resultado==="") ? "Pendente" : "Aprovado",
@@ -1498,7 +1510,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
     setModalLancar(false);
     setMatSel(null);
     setSelAnalise(null);
-    setForm({ fornecedor:"", lote:"", qtdRecebidaValor:"", qtdRecebidaUnidade:"kg", qtdRecebida:"", nf:"", dataRecebimento:tod(), dataAnalise:tod(), resp:user.name, obs:"" });
+    setForm({ fornecedor:"", lote:"", qtdRecebidaValor:"", qtdRecebidaUnidade:"kg", qtdRecebida:"", nf:"", dataRecebimento:tod(), dataAnalise:tod(), resp:user.name, obs:"", temFabricante:false, fabricante:"" });
     setResultados([]); setCoa(null);
     } catch(e) {
       toast_(e.message, "red");
@@ -1523,7 +1535,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
       setResultados((a.resultados||[]).map((r,i)=>({ ...r, id:i })));
     }
     const _q = parseQtd(a.qtdRecebida);
-    setForm({ fornecedor:a.fornecedor||"", lote:a.lote||"", qtdRecebidaValor: a.qtdRecebidaValor || _q.valor, qtdRecebidaUnidade: a.qtdRecebidaUnidade || _q.unidade, qtdRecebida:a.qtdRecebida||"", nf:a.nf||"", dataRecebimento:a.dataRecebimento||tod(), dataAnalise:a.dataAnalise||tod(), resp:a.resp||user.name, obs:a.obs||"" });
+    setForm({ fornecedor:a.fornecedor||"", lote:a.lote||"", qtdRecebidaValor: a.qtdRecebidaValor || _q.valor, qtdRecebidaUnidade: a.qtdRecebidaUnidade || _q.unidade, qtdRecebida:a.qtdRecebida||"", nf:a.nf||"", dataRecebimento:a.dataRecebimento||tod(), dataAnalise:a.dataAnalise||tod(), resp:a.resp||user.name, obs:a.obs||"", temFabricante:!!a.fabricante, fabricante:a.fabricante||"" });
     setCoa(a.coa||null);
     setSelAnalise({ ...a, _editando: true });
     setModalLancar(true);
@@ -1573,6 +1585,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
       { label: "Código interno", value: referenciaDaAnalise(a) },
       { label: "Tipo", value: a.materialTipo },
       { label: "Fornecedor", value: a.fornecedor },
+      ...(a.fabricante ? [{ label: "Fabricante", value: escHtml(a.fabricante) }] : []),
       { label: "Lote", value: a.lote },
       { label: "Qtd. Recebida", value: a.qtdRecebida },
       { label: "Nota Fiscal", value: a.nf },
@@ -1596,7 +1609,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
   });
 
   const analiseFiltradas = analises.filter(a=>{
-    const textoOk = !filtroTexto || (a.materialNome||"").toLowerCase().includes(filtroTexto.toLowerCase()) || referenciaDaAnalise(a).toLowerCase().includes(filtroTexto.toLowerCase()) || (a.num||"").toLowerCase().includes(filtroTexto.toLowerCase()) || (a.lote||"").toLowerCase().includes(filtroTexto.toLowerCase());
+    const textoOk = !filtroTexto || (a.materialNome||"").toLowerCase().includes(filtroTexto.toLowerCase()) || referenciaDaAnalise(a).toLowerCase().includes(filtroTexto.toLowerCase()) || (a.num||"").toLowerCase().includes(filtroTexto.toLowerCase()) || (a.lote||"").toLowerCase().includes(filtroTexto.toLowerCase()) || (a.fabricante||"").toLowerCase().includes(filtroTexto.toLowerCase()) || (a.fornecedor||"").toLowerCase().includes(filtroTexto.toLowerCase());
     const concOk = filtroConc==="Todos" || a.conclusao===filtroConc;
     return textoOk && concOk;
   });
@@ -1604,7 +1617,9 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
     { key: "num", label: "Nº RA", render: a => <span style={{ fontWeight: 700, color: T.accent }}>{a.num}</span> },
     { key: "materialNome", label: "Material" },
     { key: "materialReferencia", label: "Cód. interno", accessor: a => referenciaDaAnalise(a) || "—" },
-    { key: "fornecedor", label: "Fornecedor", accessor: a => a.fornecedor || "—" },
+    { key: "fornecedor", label: "Fornecedor", accessor: a => a.fornecedor || "—", render: a => a.fabricante
+      ? <span>{a.fornecedor || "—"}<div style={{ fontSize: 11, color: T.text3 }}>Fab.: {a.fabricante}</div></span>
+      : (a.fornecedor || "—") },
     { key: "lote", label: "Lote", accessor: a => a.lote || "—" },
     { key: "dataAnalise", label: "Data", render: a => fmt(a.dataAnalise) },
     { key: "resp", label: "Analista" },
@@ -1699,7 +1714,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
           <SecTitle icon="🚚" ch="Dados do recebimento" />
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:12 }}>
             <F lbl="Fornecedor" ch={
-              <BuscaFornecedor value={form.fornecedor} onChange={v=>setF("fornecedor",v)}
+              <BuscaFornecedor value={form.fornecedor} onChange={v=>escolherFornecedor(v)}
                 fornecedores={fornecedoresAtivos}
                 sugestoes={sugestoesForn}
                 extras={[{ value:"Outro", label:"Outro" }]} />
@@ -1717,6 +1732,20 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
             <F lbl="Data recebimento" ch={<Inp type="date" value={form.dataRecebimento} onChange={e=>setF("dataRecebimento",e.target.value)} />} />
             <F lbl="Data análise" ch={<Inp type="date" value={form.dataAnalise} onChange={e=>setF("dataAnalise",e.target.value)} />} />
             <F lbl="Analista" ch={<div style={{ fontSize:13, color:T.text2, padding:"8px 0", fontWeight:500 }}>{user?.name || "—"}{user?.cargo ? ` — ${user.cargo}` : ""}</div>} />
+          </div>
+          {/* Fabricante: só quando o fornecedor é distribuidor (não fabricou o material). */}
+          <div style={{ marginTop:12, display:"flex", flexWrap:"wrap", alignItems:"center", gap:12 }}>
+            <label style={{ display:"flex", alignItems:"center", gap:8, fontSize:13, color:T.text, cursor:"pointer" }}>
+              <input type="checkbox" checked={!!form.temFabricante}
+                onChange={e=>{ const on = e.target.checked; setF("temFabricante", on); if(on) setTimeout(()=>document.getElementById("cq-fabricante")?.focus(), 0); }} />
+              O fornecedor não é o fabricante (distribuidor)
+            </label>
+            {form.temFabricante && (
+              <div style={{ flex:"1 1 280px", maxWidth:420 }}>
+                <Inp id="cq-fabricante" placeholder="Nome do fabricante *" value={form.fabricante||""} onChange={e=>setF("fabricante",e.target.value)}
+                  sx={erroFabricante(form) ? { borderColor:"#ff4f6a" } : undefined} />
+              </div>
+            )}
           </div>
         </div>
 
@@ -1884,7 +1913,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
     <div>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1rem" }}>
         <div style={{ fontSize:13, color:T.text2 }}>{analiseFiltradas.length} de {analises.length} análise(s)</div>
-        {podeLancar && <button style={s.btnA} onClick={()=>{ setMatSel(null); setSelAnalise(null); setFiltroTipo("Todos"); setForm({ fornecedor:"", lote:"", qtdRecebidaValor:"", qtdRecebidaUnidade:"kg", qtdRecebida:"", nf:"", dataRecebimento:tod(), dataAnalise:tod(), resp:user.name, obs:"" }); setResultados([]); setCoa(null); setView("nova"); }}>+ Nova Análise</button>}
+        {podeLancar && <button style={s.btnA} onClick={()=>{ setMatSel(null); setSelAnalise(null); setFiltroTipo("Todos"); setForm({ fornecedor:"", lote:"", qtdRecebidaValor:"", qtdRecebidaUnidade:"kg", qtdRecebida:"", nf:"", dataRecebimento:tod(), dataAnalise:tod(), resp:user.name, obs:"", temFabricante:false, fabricante:"" }); setResultados([]); setCoa(null); setView("nova"); }}>+ Nova Análise</button>}
       </div>
 
       {/* Filtros */}
@@ -1918,7 +1947,7 @@ export function CQAnalisesTab({ user, users = [], toast_, fornecedores, setTab, 
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:"1rem" }}>
               <div>
                 <div style={{ fontSize:20, fontWeight:700 }}>{selAnalise.num} — {selAnalise.materialNome}</div>
-                <div style={{ fontSize:12, color:T.text2, marginTop:2 }}>{referenciaDaAnalise(selAnalise) ? `Cód. ${referenciaDaAnalise(selAnalise)} · ` : ""}{selAnalise.fornecedor||"—"} · Lote: {selAnalise.lote||"—"} · {fmt(selAnalise.dataAnalise)} · {selAnalise.resp}</div>
+                <div style={{ fontSize:12, color:T.text2, marginTop:2 }}>{referenciaDaAnalise(selAnalise) ? `Cód. ${referenciaDaAnalise(selAnalise)} · ` : ""}{selAnalise.fornecedor||"—"}{selAnalise.fabricante ? ` (fabricante: ${selAnalise.fabricante})` : ""} · Lote: {selAnalise.lote||"—"} · {fmt(selAnalise.dataAnalise)} · {selAnalise.resp}</div>
               </div>
               <div style={{ display:"flex", gap:8 }}>
                 {podeMexer(selAnalise) && <button style={{ ...s.btn, fontSize:11, color:T.accent, borderColor:T.accent+"33", background:T.accentDim }} onClick={()=>editarAnalise(selAnalise)}>{selAnalise.conclusao==="Pendente"?<><span className="btn-emoji">📝 </span>Lançar Resultados</>:<><span className="btn-emoji">✏️ </span>Editar</>}</button>}
